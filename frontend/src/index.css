@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --fc-green: #1d523b;
+    --fc-green-dark: #0a3523;
+    --fc-orange: #f97316;
+    --fc-eco: #7ac93b;
+  }
+
+  body {
+    font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    background-color: #f9fafb;
+    color: #111827;
+  }
+
+  .dark body {
+    background-color: #07110d;
+    color: #ecfdf5;
+  }
+}

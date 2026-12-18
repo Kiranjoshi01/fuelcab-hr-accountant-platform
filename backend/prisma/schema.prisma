@@ -1,0 +1,328 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  HR
+  ACCOUNTANT
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  INACTIVE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  CONTRACT
+}
+
+enum AccrualMode {
+  UPFRONT
+  MONTHLY
+}
+
+enum ApplicableGender {
+  ALL
+  MALE
+  FEMALE
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum HolidayType {
+  PUBLIC
+  COMPANY
+}
+
+enum PaymentMode {
+  BANK_TRANSFER
+  CHEQUE
+  UPI
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  FINALIZED
+}
+
+enum PayslipEmailStatus {
+  NOT_SENT
+  SENT
+  QUEUED_PREVIEW
+  FAILED
+}
+
+enum ExpenseCategory {
+  TRAVEL
+  FUEL
+  MEAL
+  EQUIPMENT
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum EmailModule {
+  HR
+  ACCOUNTANT
+}
+
+enum EmailDeliveryStatus {
+  SENT
+  QUEUED_PREVIEW
+  FAILED
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(ADMIN)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Employee {
+  id             Int            @id @default(autoincrement())
+  empCode        String         @unique
+  fullName       String
+  email          String         @unique
+  phone          String
+  department     String
+  designation    String
+  managerName    String?
+  joiningDate    DateTime
+  employmentType EmploymentType @default(FULL_TIME)
+  status         EmployeeStatus @default(ACTIVE)
+  bankName       String?
+  bankAccountNo  String?
+  ifscCode       String?
+  panNumber      String?
+  uanNumber      String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  leaveBalances   LeaveBalance[]
+  leaveRequests   LeaveRequest[]
+  salaryStructure SalaryStructure?
+  payslips        Payslip[]
+  expenseClaims   ExpenseClaim[]
+}
+
+// ==================== HR MANAGEMENT MODULE ====================
+
+model LeaveType {
+  id                 Int              @id @default(autoincrement())
+  code               String           @unique
+  name               String
+  description        String?          @db.Text
+  enabled            Boolean          @default(true)
+  annualLimit        Float            @default(12)
+  accrualMode        AccrualMode      @default(UPFRONT)
+  carryForward       Boolean          @default(false)
+  maxCarryForward    Float            @default(0)
+  encashable         Boolean          @default(false)
+  allowHalfDay       Boolean          @default(true)
+  minNoticeDays      Int              @default(0)
+  maxConsecutiveDays Int              @default(30)
+  requiresApproval   Boolean          @default(true)
+  paid               Boolean          @default(true)
+  applicableGender   ApplicableGender @default(ALL)
+  color              String           @default("#1D523B")
+  sortOrder          Int              @default(0)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  leaveBalances LeaveBalance[]
+  leaveRequests LeaveRequest[]
+}
+
+model LeaveBalance {
+  id             Int      @id @default(autoincrement())
+  employeeId     Int
+  leaveTypeId    Int
+  year           Int
+  allocated      Float    @default(0)
+  used           Float    @default(0)
+  pending        Float    @default(0)
+  carriedForward Float    @default(0)
+  updatedAt      DateTime @updatedAt
+
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, leaveTypeId, year])
+}
+
+model LeaveRequest {
+  id           Int                @id @default(autoincrement())
+  employeeId   Int
+  leaveTypeId  Int
+  startDate    DateTime
+  endDate      DateTime
+  days         Float
+  isHalfDay    Boolean            @default(false)
+  reason       String?            @db.Text
+  status       LeaveRequestStatus @default(PENDING)
+  reviewedBy   String?
+  reviewNote   String?            @db.Text
+  reviewedAt   DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+}
+
+model Holiday {
+  id        Int         @id @default(autoincrement())
+  name      String
+  date      DateTime
+  type      HolidayType @default(PUBLIC)
+  optional  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+}
+
+model HrSetting {
+  id                     Int       @id @default(1)
+  workingDaysPerWeek     Int       @default(6)
+  weekendDays            String    @default("SUN")
+  monthlySummaryEnabled  Boolean   @default(true)
+  monthlySummaryTime     String    @default("10:00")
+  monthlySummaryTimezone String    @default("Asia/Kolkata")
+  hrCopyEmail            String?
+  lastSummaryRunAt       DateTime?
+  updatedAt              DateTime  @updatedAt
+}
+
+// ==================== ACCOUNTANT MANAGEMENT MODULE ====================
+
+model SalaryStructure {
+  id                      Int         @id @default(autoincrement())
+  employeeId              Int         @unique
+  effectiveFrom           DateTime    @default(now())
+  ctcAnnual               Float
+  basicMonthly            Float
+  hraMonthly              Float
+  conveyanceMonthly       Float
+  specialAllowanceMonthly Float
+  otherAllowanceMonthly   Float       @default(0)
+  pfEnabled               Boolean     @default(true)
+  pfEmployeeMonthly       Float       @default(1800)
+  esiEnabled              Boolean     @default(false)
+  esiMonthly              Float       @default(0)
+  professionalTaxMonthly  Float       @default(200)
+  tdsMonthly              Float       @default(0)
+  otherDeductionsMonthly  Float       @default(0)
+  paymentMode             PaymentMode @default(BANK_TRANSFER)
+  updatedAt               DateTime    @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model PayrollRun {
+  id              Int              @id @default(autoincrement())
+  month           Int
+  year            Int
+  status          PayrollRunStatus @default(DRAFT)
+  totalGross      Float            @default(0)
+  totalDeductions Float            @default(0)
+  totalNet        Float            @default(0)
+  employeeCount   Int              @default(0)
+  finalizedAt     DateTime?
+  createdBy       String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  payslips Payslip[]
+
+  @@unique([month, year])
+}
+
+model Payslip {
+  id               Int                @id @default(autoincrement())
+  payrollRunId     Int
+  employeeId       Int
+  month            Int
+  year             Int
+  workingDays      Int                @default(26)
+  paidDays         Float              @default(26)
+  lopDays          Float              @default(0)
+  basic            Float
+  hra              Float
+  conveyance       Float
+  specialAllowance Float
+  bonus            Float              @default(0)
+  reimbursement    Float              @default(0)
+  overtimePay      Float              @default(0)
+  grossEarnings    Float
+  pfEmployee       Float              @default(0)
+  esi              Float              @default(0)
+  professionalTax  Float              @default(0)
+  tds              Float              @default(0)
+  otherDeduction   Float              @default(0)
+  lopDeduction     Float              @default(0)
+  totalDeductions  Float
+  netSalary        Float
+  emailStatus      PayslipEmailStatus @default(NOT_SENT)
+  emailedAt        DateTime?
+  remarks          String?            @db.Text
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollRunId, employeeId])
+}
+
+model ExpenseClaim {
+  id        Int             @id @default(autoincrement())
+  employeeId Int
+  title     String
+  category  ExpenseCategory @default(FUEL)
+  amount    Float
+  claimDate DateTime
+  status    ExpenseStatus   @default(PENDING)
+  notes     String?         @db.Text
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+// ==================== EMAIL AUDIT LOGS ====================
+
+model EmailLog {
+  id             Int                 @id @default(autoincrement())
+  module         EmailModule
+  recipientEmail String
+  recipientName  String
+  subject        String
+  bodyPreview    String              @db.Text
+  htmlBody       String              @db.LongText
+  attachmentName String?
+  status         EmailDeliveryStatus @default(QUEUED_PREVIEW)
+  errorMessage   String?             @db.Text
+  sentAt         DateTime            @default(now())
+}
